@@ -1,0 +1,625 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  PROJECT_MANAGER
+  SITE_SUPERVISOR
+  ACCOUNTANT
+  VIEWER
+}
+
+enum ProjectStatus {
+  LEAD
+  PLANNING
+  NOT_STARTED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  HANDED_OVER
+  CANCELLED
+}
+
+enum VendorType {
+  SUPPLIER
+  CONTRACTOR
+  LABOUR_CONTRACTOR
+  TRANSPORTER
+  EQUIPMENT_PROVIDER
+  SERVICE_PROVIDER
+}
+
+enum ExpenseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  VOID
+}
+
+enum ExpensePaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  ADVANCE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CREDIT
+  OTHER
+}
+
+enum AccountType {
+  CASH
+  BANK
+  UPI
+}
+
+enum LedgerDirection {
+  IN
+  OUT
+}
+
+enum StageStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+}
+
+enum EmploymentType {
+  DIRECT_WORKER
+  CONTRACTOR_WORKER
+  DAILY_WAGE
+  MONTHLY_STAFF
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+  OVERTIME
+}
+
+enum LedgerSource {
+  VENDOR_PAYMENT
+  DIRECT_EXPENSE_PAYMENT
+  CLIENT_RECEIPT
+  TRANSFER_IN
+  TRANSFER_OUT
+  SITE_ADVANCE
+  ADVANCE_RETURN
+  OPENING_ADJUSTMENT
+}
+
+model Organization {
+  id                    String                 @id @default(cuid())
+  name                  String
+  createdAt             DateTime               @default(now())
+  users                 User[]
+  sessions              Session[]
+  clients               Client[]
+  projects              Project[]
+  vendors               Vendor[]
+  categories            ExpenseCategory[]
+  accounts              FinancialAccount[]
+  expenses              Expense[]
+  expenseAttachments    ExpenseAttachment[]
+  directExpensePayments DirectExpensePayment[]
+  vendorPayments        VendorPayment[]
+  clientReceipts        ClientReceipt[]
+  accountTransactions   AccountTransaction[]
+  auditLogs             AuditLog[]
+  constructionStages    ConstructionStage[]
+  projectStages         ProjectStage[]
+  workers               Worker[]
+  workerAssignments     WorkerAssignment[]
+  attendance            Attendance[]
+  dailyReports          DailySiteReport[]
+  progressUpdates       ProgressUpdate[]
+  sitePhotos            SitePhoto[]
+
+  @@index([name])
+}
+
+model User {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  organization       Organization        @relation(fields: [organizationId], references: [id])
+  name               String
+  email              String              @unique
+  passwordHash       String
+  role               Role
+  active             Boolean             @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  sessions           Session[]
+  memberships        ProjectMember[]
+  createdExpenses    Expense[]           @relation("ExpenseCreator")
+  expenseAttachments ExpenseAttachment[]
+  approvedExpenses   Expense[]           @relation("ExpenseApprover")
+  supervisedReports  DailySiteReport[]   @relation("ReportSupervisor")
+  markedAttendance   Attendance[]        @relation("AttendanceMarker")
+  progressUpdates    ProgressUpdate[]
+  sitePhotos         SitePhoto[]
+
+  @@index([organizationId, role])
+}
+
+model Session {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash      String       @unique
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, userId])
+  @@index([expiresAt])
+}
+
+model Client {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  name           String
+  phone          String?
+  whatsapp       String?
+  email          String?
+  address        String?
+  gstNumber      String?
+  notes          String?
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  projects       Project[]
+  receipts       ClientReceipt[]
+
+  @@index([organizationId, name])
+}
+
+model Project {
+  id                String             @id @default(cuid())
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id])
+  code              String
+  name              String
+  clientId          String
+  client            Client             @relation(fields: [clientId], references: [id])
+  projectType       String?
+  address           String?
+  district          String?
+  startDate         DateTime?
+  expectedEndDate   DateTime?
+  contractValue     Decimal            @db.Decimal(18, 2)
+  estimatedCost     Decimal            @db.Decimal(18, 2)
+  builtUpArea       Decimal?           @db.Decimal(14, 2)
+  status            ProjectStatus      @default(PLANNING)
+  completionPercent Int                @default(0)
+  currentStage      String?
+  notes             String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  members           ProjectMember[]
+  expenses          Expense[]
+  receipts          ClientReceipt[]
+  stages            ProjectStage[]
+  workerAssignments WorkerAssignment[]
+  attendance        Attendance[]
+  dailyReports      DailySiteReport[]
+  progressUpdates   ProgressUpdate[]
+  sitePhotos        SitePhoto[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+  @@index([organizationId, clientId])
+}
+
+model ProjectMember {
+  id             String  @id @default(cuid())
+  organizationId String
+  projectId      String
+  project        Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([organizationId, userId])
+}
+
+model Vendor {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id])
+  name           String
+  type           VendorType      @default(SUPPLIER)
+  contactPerson  String?
+  phone          String?
+  whatsapp       String?
+  gstNumber      String?
+  address        String?
+  bankDetails    String?
+  notes          String?
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  expenses       Expense[]
+  payments       VendorPayment[]
+
+  @@index([organizationId, name])
+}
+
+model ExpenseCategory {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id])
+  name           String
+  parentId       String?
+  parent         ExpenseCategory?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children       ExpenseCategory[] @relation("CategoryTree")
+  active         Boolean           @default(true)
+  expenses       Expense[]
+
+  @@unique([organizationId, name, parentId])
+  @@index([organizationId, active])
+}
+
+model FinancialAccount {
+  id                    String                 @id @default(cuid())
+  organizationId        String
+  organization          Organization           @relation(fields: [organizationId], references: [id])
+  name                  String
+  type                  AccountType
+  openingBalance        Decimal                @default(0) @db.Decimal(18, 2)
+  active                Boolean                @default(true)
+  createdAt             DateTime               @default(now())
+  transactions          AccountTransaction[]
+  vendorPayments        VendorPayment[]
+  directExpensePayments DirectExpensePayment[]
+  clientReceipts        ClientReceipt[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, active])
+}
+
+model Expense {
+  id             String                 @id @default(cuid())
+  organizationId String
+  organization   Organization           @relation(fields: [organizationId], references: [id])
+  number         String
+  projectId      String
+  project        Project                @relation(fields: [projectId], references: [id])
+  vendorId       String?
+  vendor         Vendor?                @relation(fields: [vendorId], references: [id])
+  payeeName      String?
+  categoryId     String
+  category       ExpenseCategory        @relation(fields: [categoryId], references: [id])
+  date           DateTime
+  description    String
+  amount         Decimal                @db.Decimal(18, 2)
+  taxAmount      Decimal                @default(0) @db.Decimal(18, 2)
+  invoiceNumber  String?
+  invoiceDate    DateTime?
+  paymentMethod  PaymentMethod?
+  status         ExpenseStatus          @default(APPROVED)
+  paymentStatus  ExpensePaymentStatus   @default(UNPAID)
+  createdById    String
+  createdBy      User                   @relation("ExpenseCreator", fields: [createdById], references: [id])
+  approvedById   String?
+  approvedBy     User?                  @relation("ExpenseApprover", fields: [approvedById], references: [id])
+  voidReason     String?
+  notes          String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  payments       VendorPayment[]
+  directPayments DirectExpensePayment[]
+  attachments    ExpenseAttachment[]
+  projectStageId String?
+  projectStage   ProjectStage?          @relation(fields: [projectStageId], references: [id])
+
+  @@unique([organizationId, number])
+  @@index([organizationId, projectId, date])
+  @@index([organizationId, vendorId, invoiceNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, paymentStatus, date])
+}
+
+model ExpenseAttachment {
+  id               String       @id @default(cuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  expenseId        String
+  expense          Expense      @relation(fields: [expenseId], references: [id])
+  uploadedById     String
+  uploadedBy       User         @relation(fields: [uploadedById], references: [id])
+  storageKey       String       @unique
+  storageProvider  String
+  fileName         String
+  mimeType         String
+  sizeBytes        Int
+  ocrVendor        String?
+  ocrInvoiceNumber String?
+  ocrAmount        Decimal?     @db.Decimal(18, 2)
+  ocrTax           Decimal?     @db.Decimal(18, 2)
+  ocrConfidence    Decimal?     @db.Decimal(5, 4)
+  createdAt        DateTime     @default(now())
+
+  @@index([organizationId, expenseId, createdAt])
+}
+
+model DirectExpensePayment {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  expenseId      String
+  expense        Expense             @relation(fields: [expenseId], references: [id])
+  accountId      String
+  account        FinancialAccount    @relation(fields: [accountId], references: [id])
+  amount         Decimal             @db.Decimal(18, 2)
+  method         PaymentMethod
+  reference      String?
+  date           DateTime
+  createdAt      DateTime            @default(now())
+  transaction    AccountTransaction?
+
+  @@index([organizationId, expenseId, date])
+}
+
+model VendorPayment {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  vendorId       String
+  vendor         Vendor              @relation(fields: [vendorId], references: [id])
+  expenseId      String
+  expense        Expense             @relation(fields: [expenseId], references: [id])
+  accountId      String
+  account        FinancialAccount    @relation(fields: [accountId], references: [id])
+  amount         Decimal             @db.Decimal(18, 2)
+  method         PaymentMethod
+  reference      String?
+  date           DateTime
+  createdAt      DateTime            @default(now())
+  transaction    AccountTransaction?
+
+  @@index([organizationId, vendorId, date])
+  @@index([organizationId, expenseId])
+}
+
+model ClientReceipt {
+  id             String              @id @default(cuid())
+  organizationId String
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  projectId      String
+  project        Project             @relation(fields: [projectId], references: [id])
+  clientId       String
+  client         Client              @relation(fields: [clientId], references: [id])
+  accountId      String
+  account        FinancialAccount    @relation(fields: [accountId], references: [id])
+  amount         Decimal             @db.Decimal(18, 2)
+  method         PaymentMethod
+  reference      String?
+  notes          String?
+  date           DateTime
+  createdAt      DateTime            @default(now())
+  transaction    AccountTransaction?
+
+  @@index([organizationId, projectId, date])
+  @@index([organizationId, clientId])
+}
+
+model AccountTransaction {
+  id                     String                @id @default(cuid())
+  organizationId         String
+  organization           Organization          @relation(fields: [organizationId], references: [id])
+  accountId              String
+  account                FinancialAccount      @relation(fields: [accountId], references: [id])
+  direction              LedgerDirection
+  source                 LedgerSource
+  amount                 Decimal               @db.Decimal(18, 2)
+  date                   DateTime
+  note                   String?
+  vendorPaymentId        String?               @unique
+  vendorPayment          VendorPayment?        @relation(fields: [vendorPaymentId], references: [id])
+  directExpensePaymentId String?               @unique
+  directExpensePayment   DirectExpensePayment? @relation(fields: [directExpensePaymentId], references: [id])
+  clientReceiptId        String?               @unique
+  clientReceipt          ClientReceipt?        @relation(fields: [clientReceiptId], references: [id])
+  transferGroupId        String?
+  createdAt              DateTime              @default(now())
+
+  @@index([organizationId, accountId, date])
+  @@index([organizationId, source])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  actorId        String
+  entity         String
+  entityId       String
+  action         String
+  before         Json?
+  after          Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, entity, entityId])
+  @@index([organizationId, createdAt])
+}
+
+model ConstructionStage {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  name           String
+  sortOrder      Int
+  active         Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  projectStages  ProjectStage[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, sortOrder])
+}
+
+model ProjectStage {
+  id                String            @id @default(cuid())
+  organizationId    String
+  organization      Organization      @relation(fields: [organizationId], references: [id])
+  projectId         String
+  project           Project           @relation(fields: [projectId], references: [id])
+  stageId           String
+  stage             ConstructionStage @relation(fields: [stageId], references: [id])
+  estimatedStart    DateTime?
+  estimatedEnd      DateTime?
+  actualStart       DateTime?
+  actualEnd         DateTime?
+  estimatedBudget   Decimal?          @db.Decimal(18, 2)
+  completionPercent Int               @default(0)
+  status            StageStatus       @default(NOT_STARTED)
+  notes             String?
+  expenses          Expense[]
+  progressUpdates   ProgressUpdate[]
+  photos            SitePhoto[]
+
+  @@unique([projectId, stageId])
+  @@index([organizationId, projectId, status])
+}
+
+model Worker {
+  id             String             @id @default(cuid())
+  organizationId String
+  organization   Organization       @relation(fields: [organizationId], references: [id])
+  name           String
+  phone          String?
+  skill          String
+  employmentType EmploymentType
+  dailyWage      Decimal            @db.Decimal(18, 2)
+  joinedAt       DateTime?
+  active         Boolean            @default(true)
+  notes          String?
+  createdAt      DateTime           @default(now())
+  assignments    WorkerAssignment[]
+  attendance     Attendance[]
+
+  @@index([organizationId, name])
+  @@index([organizationId, active])
+}
+
+model WorkerAssignment {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  projectId      String
+  project        Project      @relation(fields: [projectId], references: [id])
+  workerId       String
+  worker         Worker       @relation(fields: [workerId], references: [id])
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+
+  @@unique([projectId, workerId])
+  @@index([organizationId, projectId, active])
+}
+
+model Attendance {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id])
+  projectId      String
+  project        Project          @relation(fields: [projectId], references: [id])
+  workerId       String
+  worker         Worker           @relation(fields: [workerId], references: [id])
+  date           DateTime
+  status         AttendanceStatus
+  wageSnapshot   Decimal          @db.Decimal(18, 2)
+  costAmount     Decimal          @db.Decimal(18, 2)
+  markedById     String
+  markedBy       User             @relation("AttendanceMarker", fields: [markedById], references: [id])
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([projectId, workerId, date])
+  @@index([organizationId, projectId, date])
+  @@index([organizationId, workerId, date])
+}
+
+model DailySiteReport {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  projectId         String
+  project           Project      @relation(fields: [projectId], references: [id])
+  date              DateTime
+  supervisorId      String
+  supervisor        User         @relation("ReportSupervisor", fields: [supervisorId], references: [id])
+  weather           String?
+  workCompleted     String
+  ongoingWork       String?
+  problems          String?
+  materialsReceived String?
+  materialsRequired String?
+  equipmentUsed     String?
+  visitors          String?
+  safetyIssues      String?
+  tomorrowPlan      String?
+  notes             String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  photos            SitePhoto[]
+
+  @@unique([projectId, date])
+  @@index([organizationId, projectId, date])
+}
+
+model ProgressUpdate {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  projectId      String
+  project        Project      @relation(fields: [projectId], references: [id])
+  projectStageId String
+  projectStage   ProjectStage @relation(fields: [projectStageId], references: [id])
+  fromPercent    Int
+  toPercent      Int
+  note           String?
+  updatedById    String
+  updatedBy      User         @relation(fields: [updatedById], references: [id])
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, projectId, createdAt])
+}
+
+model SitePhoto {
+  id              String           @id @default(cuid())
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id])
+  projectId       String
+  project         Project          @relation(fields: [projectId], references: [id])
+  dailyReportId   String?
+  dailyReport     DailySiteReport? @relation(fields: [dailyReportId], references: [id])
+  projectStageId  String?
+  projectStage    ProjectStage?    @relation(fields: [projectStageId], references: [id])
+  uploadedById    String
+  uploadedBy      User             @relation(fields: [uploadedById], references: [id])
+  storageKey      String           @unique
+  storageProvider String
+  mimeType        String
+  sizeBytes       Int
+  siteDate        DateTime?
+  caption         String?
+  createdAt       DateTime         @default(now())
+
+  @@index([organizationId, projectId, createdAt])
+  @@index([organizationId, projectId, siteDate])
+}

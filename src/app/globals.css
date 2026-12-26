@@ -1,0 +1,22 @@
+﻿@import "tailwindcss";
+:root { --ink:#18271f; --pine:#1f483b; --mint:#d6e8dc; --paper:#f6f7f2; --line:#dce4dc; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper); color:var(--ink); font-family:Arial,Helvetica,sans-serif; }
+a { text-decoration:none; }
+input,select,textarea { color:var(--ink); }
+button { cursor:pointer; }
+.field { display:flex; flex-direction:column; gap:.4rem; min-width:0; font-size:.84rem; font-weight:700; color:#43584d; }
+.field input,.field select,.field textarea { width:100%; min-height:3rem; border:1px solid #cdd9cf; border-radius:.8rem; padding:.7rem .9rem; background:white; font-size:1rem; font-weight:500; outline:none; }
+.field textarea { min-height:6rem; }
+.field input:focus,.field select:focus,.field textarea:focus { border-color:#3a7659; box-shadow:0 0 0 3px #d5e8da; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:3rem; border-radius:.8rem; padding:.7rem 1.1rem; background:var(--pine); color:white; font-size:.92rem; font-weight:700; border:0; }
+.btn:hover { background:#2e614e; }
+.btn-secondary { background:#e9efe9; color:var(--pine); }
+.btn-secondary:hover { background:#dce8de; }
+.card { border:1px solid var(--line); border-radius:1.25rem; background:white; box-shadow:0 8px 24px rgba(20,50,32,.035); }
+.eyebrow { font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:#59816b; font-weight:800; }
+.data-table { width:100%; border-collapse:collapse; }
+.data-table th { text-align:left; color:#6a7d70; font-size:.73rem; letter-spacing:.07em; text-transform:uppercase; font-weight:800; padding:1rem; border-bottom:1px solid var(--line); }
+.data-table td { padding:1rem; border-bottom:1px solid #eef1eb; font-size:.91rem; }
+.data-table tr:last-child td { border-bottom:0; }
+@media(max-width:700px){.data-table thead{display:none}.data-table tr{display:flex;flex-wrap:wrap;padding:.7rem 0;border-bottom:1px solid var(--line)}.data-table td{display:block;flex:1 1 50%;padding:.35rem .8rem;border:0}.data-table td:first-child{flex-basis:100%}}
