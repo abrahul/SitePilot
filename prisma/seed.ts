@@ -14,6 +14,7 @@ const subcategories: Record<string, string[]> = {
   Equipment: ["Excavator", "JCB", "Concrete mixer", "Vibrator", "Scaffolding", "Rental equipment", "Tools"],
   Transport: ["Material transport", "Vehicle hire", "Fuel", "Loading/unloading"],
   "Site overhead": ["Electricity", "Water", "Temporary structure", "Site office", "Security", "Cleaning", "Food/refreshment", "Phone/internet", "Miscellaneous"],
+  Other: ["Other expense"],
 };
 const amount = (n: string) => new Prisma.Decimal(n);
 async function main() {
@@ -93,6 +94,9 @@ async function main() {
   if (!(await db.vendorPayment.findFirst({ where: { organizationId: org.id, expenseId: invoice.id } }))) {
     await db.$transaction(async tx => { const payment = await tx.vendorPayment.create({ data: { organizationId: org!.id, vendorId: vendorIds["ABC Traders"], expenseId: invoice.id, accountId: account.id, amount: amount("200000"), method: "BANK_TRANSFER", reference: "DEMO-PAY-001", date: new Date("2026-12-21T12:00:00+05:30") } }); await tx.accountTransaction.create({ data: { organizationId: org!.id, accountId: account.id, direction: "OUT", source: "VENDOR_PAYMENT", amount: payment.amount, date: payment.date, vendorPaymentId: payment.id } }); });
   }
+  const invoicePaid = await db.vendorPayment.aggregate({ where: { organizationId: org.id, expenseId: invoice.id }, _sum: { amount: true } });
+  const invoiceStatus = (invoicePaid._sum.amount ?? amount("0")).gte(invoice.amount) ? "PAID" : (invoicePaid._sum.amount ?? amount("0")).gt(0) ? "PARTIALLY_PAID" : "UNPAID";
+  await db.expense.update({ where: { id: invoice.id }, data: { paymentStatus: invoiceStatus } });
   if (!(await db.clientReceipt.findFirst({ where: { organizationId: org.id, projectId: projectIds["ANR-001"], reference: "DEMO-REC-001" } }))) {
     await db.$transaction(async tx => { const receipt = await tx.clientReceipt.create({ data: { organizationId: org!.id, projectId: projectIds["ANR-001"], clientId: clientIds["Anand Menon"], accountId: account.id, amount: amount("1800000"), method: "BANK_TRANSFER", reference: "DEMO-REC-001", date: new Date("2026-12-18T12:00:00+05:30") } }); await tx.accountTransaction.create({ data: { organizationId: org!.id, accountId: account.id, direction: "IN", source: "CLIENT_RECEIPT", amount: receipt.amount, date: receipt.date, clientReceiptId: receipt.id } }); });
   }

@@ -1,26 +1,21 @@
-﻿# Site Manager architecture
+# Site Manager architecture
 
-## Current state
-Empty repository. No existing data or code to preserve.
+## Stack and scope
 
-## Architecture and delivery
-Next.js App Router, TypeScript, Tailwind, PostgreSQL and Prisma. Server actions validate with Zod. Server components read through scoped helpers. Phase 1: authentication, organization, users/roles, projects, clients, vendors, categories, financial accounts, navigation, seed. Next slices: daily site log and attendance; expenses and bills; payment and advance ledgers; materials; procurement; contractors; budgets, profitability and reports. Keep each slice runnable.
+Next.js App Router, TypeScript, Tailwind, PostgreSQL, Prisma and Zod. Phases 1–3 cover projects and users, daily site reports, stages and progress, workers and attendance, private photos, expenses, bills, categories, vendor links, payment status and project cost dashboards. Later phases cover advance reconciliation, materials, procurement, billing and profitability.
 
-## Entity design
-Organization owns all business records. User belongs to organization; ProjectMember grants manager/supervisor/viewer access to assigned projects. Project belongs to Client. Expense belongs to Project and Category, optionally Vendor. VendorPayment belongs to one Expense, Vendor and Account. ClientReceipt belongs to Project, Client and Account. AccountTransaction captures actual cash movement. AuditLog captures writes. Money uses Decimal(18,2). Composite tenant indexes support scoped reads. No cross-organization lookup by bare ID.
+## Data and access
 
-## Permissions
-OWNER: all operations. ACCOUNTANT: finance, clients, vendors, accounts; project read. PROJECT_MANAGER: assigned project read/write and expense entry; no profit. SITE_SUPERVISOR: assigned project read and site entry; no company finance. VIEWER: assigned project read only. Central permission helper enforces server-side checks. Session cookie carries random token; database stores SHA-256 hash. No public registration.
+Organization owns business records. ProjectMember limits manager, supervisor and viewer access to assigned projects. Expense belongs to a Project and Category, with an optional Vendor or direct payee. ExpenseAttachment stores private bill metadata and reserved OCR fields. VendorPayment and DirectExpensePayment settle an Expense from a FinancialAccount; each creates one AccountTransaction. ClientReceipt creates cash in. All server actions check role and organization; project reads use scoped queries. AuditLog records financial writes. Money uses Decimal(18,2).
+
+OWNER has all operations. ACCOUNTANT manages finance. PROJECT_MANAGER and SITE_SUPERVISOR can enter expenses for assigned sites; entries over ₹10,000 need finance approval before payment. VIEWER has read-only site access and cannot open expense or bill routes. Sessions use random tokens with SHA-256 hashes in the database. There is no public registration.
 
 ## Financial rules
-Expense = incurred project cost. VendorPayment = cash out and reduction of payable, never extra cost. ClientReceipt = cash in, never negative expense. Account transfer = paired cash entries, no revenue or cost. Site advance = cash out and employee receivable, expense only after settlement. `vendorPayable = approved expense amount - payments`; `actualCost = approved project expenses`; `projectedFinalCost = actualCost + estimated remaining cost`; `projectedProfit = revised contract revenue - projectedFinalCost`. Contract value less receipts is uncollected contract balance, not due receivable before billing. Use transactions and bounded payments. Void instead of deleting financial records.
 
-## Routes
-`/login`, `/dashboard`, `/today`, `/projects`, `/projects/[id]`, `/clients`, `/vendors`, `/expenses`, `/accounts`, `/settings/users`, `/settings/categories`. Planned project tabs and reports follow supplied specification.
+Expense is incurred project cost. VendorPayment and DirectExpensePayment are cash out and reduce the expense balance; they never add cost again. Direct attendance wages add labour cost. ClientReceipt is cash in, not negative expense. Account transfers move cash without revenue or cost. Advances require a separate receivable and later reconciliation; the `ADVANCE` payment state is reserved. Cancel unpaid expenses instead of deleting records. Payments are bounded by the outstanding amount inside serializable transactions.
 
-## Migration and risks
-No legacy data. Initial migration from Prisma schema. Production uses `prisma migrate deploy`; seed once with explicit admin credentials. Requires real PostgreSQL connection. Private object storage with signed URLs, MIME/size validation and tenant-scoped metadata planned for bill/photo slice. India/Kerala, INR, Asia/Kolkata defaults. Manager profit restriction is default. Until billing milestones exist, only uncollected contract balance can be shown.
+## Storage and migration
 
-## Current release boundary
-Daily reports, photos, workers, attendance, site advances, material stock, uploads, billing milestones and profitability forecasts are not implemented. Current app must not be used as a complete financial system. Cross-organization references are checked in server actions; composite tenant foreign keys or PostgreSQL row-level security remain necessary before multi-company production use. Login rate limiting and live database integration tests are also outstanding.
+Bills and site photos use private S3 storage in production, with authenticated tenant and project scoped download routes. Local development uses `.local-uploads/`. Bill uploads accept JPEG, PNG, WebP and PDF with content checks, up to three files of 10 MB per upload. OCR fields are present for future use; extraction is not implemented.
 
+Run `prisma migrate deploy` against a real PostgreSQL database and seed with explicit admin credentials. Cross-organization references are checked in actions; composite tenant foreign keys or PostgreSQL row-level security remain necessary before multi-company production use. Login rate limiting and live database integration tests are outstanding.

@@ -1,6 +1,6 @@
 ﻿# Site Manager
 
-Construction site and expense tracker. Phases 1 and 2 implemented: projects, expense and payment ledgers, daily site operations, progress, workers, attendance, and private photos. PostgreSQL required.
+Construction site and expense tracker. Phases 1–3 implemented: projects, daily site operations, progress, workers, attendance, private photos, expense entry, bills, payment status, and project cost dashboards. PostgreSQL required.
 
 ## Run locally
 
@@ -20,7 +20,15 @@ Open `http://localhost:3000` and sign in with seed admin. Seed is idempotent and
 - Attendance accrues direct and daily wage labour cost. The per-day wage can be overridden when marking attendance. Contractor and monthly staff costs belong in expense invoices.
 - Labour reports support weekly, monthly or custom ranges.
 - Daily reports link attendance, expenses and photos for the same site/date. Uploading photos before a report also links them when that report is created.
-- Photos use a private S3 bucket when `S3_BUCKET` is set. Local development stores photos under `.local-uploads/`, served only through an authenticated route. Production requires `S3_BUCKET` and `S3_REGION`; AWS credentials use the standard SDK credential chain. `S3_ENDPOINT` is optional for compatible storage. The bucket must remain private.
+- Photos and bills use a private S3 bucket when `S3_BUCKET` is set. Local development stores files under `.local-uploads/`, served only through authenticated routes. Production requires `S3_BUCKET` and `S3_REGION`; AWS credentials use the standard SDK credential chain. `S3_ENDPOINT` is optional for compatible storage. The bucket must remain private.
+
+## Expenses
+
+- Use Expenses → Quick expense for a site cost. Pick a project and category, then a vendor or payee. Choose unpaid or paid now; paid entries require an account and create a matching cash transaction.
+- Attach at least one JPEG, PNG, WebP, or PDF bill when entering an expense, up to three files of 10 MB per upload. Bills remain private. Invoice and tax fields are entered manually; OCR fields are reserved for a future release.
+- Open an expense to add bills, approve a pending entry, record partial or full payment, or cancel an unpaid entry. Managers and supervisors submit entries above ₹10,000 for finance approval.
+- Filter by project, vendor, category, approval, payment status, dates, or search text. Project → Costs shows expense and direct labour totals, category and stage breakdowns, vendor costs, and cash paid.
+- Expenses count as project cost. Payments reduce outstanding balances and account cash; they do not add cost again. `ADVANCE` is reserved for the later advance reconciliation workflow.
 
 ## Checks
 
@@ -28,5 +36,5 @@ Open `http://localhost:3000` and sign in with seed admin. Seed is idempotent and
 
 ## Deployment
 
-Set `DATABASE_URL` in Vercel with a pooled PostgreSQL connection. Run `npm run db:deploy` as a deployment migration step. Set private photo storage credentials and bucket variables. Keep seed credentials private. App has no public signup. See `docs/architecture.md` for data and financial rules.
+Set `DATABASE_URL` in Vercel with a pooled PostgreSQL connection. Run `npm run db:deploy` as a deployment migration step. Set private photo and bill storage credentials and bucket variables. Keep seed credentials private. App has no public signup. See `docs/architecture.md` for data and financial rules.
 

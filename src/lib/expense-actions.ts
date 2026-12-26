@@ -51,6 +51,7 @@ export async function createExpense(form: FormData) {
     if (tax.gt(amount)) throw new Error("Tax cannot exceed total amount.");
     const category = await db.expenseCategory.findFirst({ where: { id: input.categoryId, organizationId: user.organizationId, active: true }, include: { parent: true } });
     if (!category || (category.parentId && (!category.parent || !category.parent.active))) throw new Error("Category not found.");
+    if (!category.parentId) throw new Error("Choose a subcategory.");
     if (input.vendorId && !(await db.vendor.findFirst({ where: { id: input.vendorId, organizationId: user.organizationId, active: true } }))) throw new Error("Vendor not found.");
     if (!input.vendorId && !input.payeeName) throw new Error("Choose a vendor or enter the payee.");
     if (input.projectStageId && !(await db.projectStage.findFirst({ where: { id: input.projectStageId, projectId: input.projectId, organizationId: user.organizationId } }))) throw new Error("Stage does not belong to this project.");
@@ -59,7 +60,7 @@ export async function createExpense(form: FormData) {
     if (input.initialPayment === "PAID" && (input.paymentMethod === "CREDIT" || !input.accountId)) throw new Error("Select payment method and account for a paid expense.");
     const account = input.initialPayment === "PAID" ? await db.financialAccount.findFirst({ where: { id: input.accountId, organizationId: user.organizationId, active: true } }) : null;
     if (input.initialPayment === "PAID" && !account) throw new Error("Payment account not found.");
-    saved = await storeBills(form, user.organizationId, input.projectId);
+    saved = await storeBills(form, user.organizationId, input.projectId, true);
     const number = `EXP-${new Date().getFullYear()}-${randomBytes(5).toString("hex").toUpperCase()}`;
     const when = indianDate(input.date);
     expenseId = await db.$transaction(async tx => {
@@ -147,7 +148,7 @@ export async function voidExpense(form: FormData) {
       if (vendors + direct > 0) throw new Error("Paid expenses need a reversal before cancellation.");
       await tx.expense.update({ where: { id: expenseId }, data: { status: "VOID", paymentStatus: "CANCELLED", voidReason: reason } });
       await tx.auditLog.create({ data: { organizationId: user.organizationId, actorId: user.id, entity: "Expense", entityId: expenseId, action: "VOID", after: { reason } } });
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) { fail(route, error); }
   revalidatePath(route); revalidatePath("/expenses"); revalidatePath("/dashboard"); redirect(`${route}?success=Expense%20cancelled.`);
 }

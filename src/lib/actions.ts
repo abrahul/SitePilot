@@ -13,7 +13,6 @@ import { paymentState } from "@/lib/bill-utils";
 
 const val = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const optional = (value: string) => value || null;
-const date = (value: string) => new Date(`${value}T12:00:00+05:30`);
 const errorText = (error: unknown) => {
   if (error instanceof Prisma.PrismaClientKnownRequestError) return error.code === "P2002" ? "This record already exists." : "Database could not save this record. Please try again.";
   if (error instanceof Prisma.PrismaClientUnknownRequestError || error instanceof Prisma.PrismaClientInitializationError) return "Database unavailable. Please try again.";
@@ -205,7 +204,8 @@ export async function updateCategory(form: FormData) {
     if (name.length < 2 || name.length > 80) throw new Error("Category name must be 2–80 characters.");
     const current = await db.expenseCategory.findFirst({ where: { id, organizationId: user.organizationId } });
     if (!current) throw new Error("Category not found.");
-    if (parentId && !(await db.expenseCategory.findFirst({ where: { id: parentId, organizationId: user.organizationId, parentId: null, active: true } }))) throw new Error("Parent category not found.");
+    if (parentId && parentId !== current.parentId && !(await db.expenseCategory.findFirst({ where: { id: parentId, organizationId: user.organizationId, parentId: null, active: true } }))) throw new Error("Parent category not found.");
+    if (active && parentId && !(await db.expenseCategory.findFirst({ where: { id: parentId, organizationId: user.organizationId, active: true } }))) throw new Error("Activate the parent category first.");
     if (parentId === id) throw new Error("Category cannot be its own parent.");
     if (parentId && await db.expenseCategory.count({ where: { organizationId: user.organizationId, parentId: id } })) throw new Error("Move child categories before changing this parent.");
     if (!active && await db.expenseCategory.count({ where: { organizationId: user.organizationId, parentId: id, active: true } })) throw new Error("Deactivate child categories first.");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { createExpense } from "@/lib/expense-actions";
 
 type Project = { id: string; name: string; stages: { id: string; name: string }[] };
@@ -9,24 +9,25 @@ type Category = Choice & { parentName: string | null };
 type Props = { projects: Project[]; vendors: Choice[]; categories: Category[]; accounts: Choice[]; initialProjectId?: string; today: string; open?: boolean };
 type Recent = { projectId?: string; categoryId?: string; vendorId?: string; accountId?: string };
 const key = "site-manager:expense-recent";
+const subscribe = (listener: () => void) => { window.addEventListener("storage", listener); return () => window.removeEventListener("storage", listener); };
+const snapshot = () => { try { return localStorage.getItem(key) ?? "{}"; } catch { return "{}"; } };
+const serverSnapshot = () => "{}";
 
 export function ExpenseForm({ projects, vendors, categories, accounts, initialProjectId, today, open }: Props) {
-  const [projectId, setProjectId] = useState(initialProjectId ?? "");
-  const [categoryId, setCategoryId] = useState("");
-  const [vendorId, setVendorId] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const recentRaw = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+  let recent: Recent = {};
+  try { const parsed: unknown = JSON.parse(recentRaw); if (parsed && typeof parsed === "object") recent = parsed as Recent; } catch { /* Invalid browser preference. */ }
+  const [projectChoice, setProjectId] = useState<string | null>(null);
+  const [categoryChoice, setCategoryId] = useState<string | null>(null);
+  const [vendorChoice, setVendorId] = useState<string | null>(null);
+  const [accountChoice, setAccountId] = useState<string | null>(null);
+  const projectId = projectChoice ?? initialProjectId ?? (projects.some(p=>p.id===recent.projectId) ? recent.projectId! : "");
+  const categoryId = categoryChoice ?? (categories.some(c=>c.id===recent.categoryId) ? recent.categoryId! : "");
+  const vendorId = vendorChoice ?? (vendors.some(v=>v.id===recent.vendorId) ? recent.vendorId! : "");
+  const accountId = accountChoice ?? (accounts.some(a=>a.id===recent.accountId) ? recent.accountId! : "");
   const [payment, setPayment] = useState<"UNPAID" | "PAID">("UNPAID");
   const [categorySearch, setCategorySearch] = useState("");
   const [vendorSearch, setVendorSearch] = useState("");
-  useEffect(() => {
-    try {
-      const recent = JSON.parse(localStorage.getItem(key) || "{}") as Recent;
-      if (!initialProjectId && projects.some(p=>p.id===recent.projectId)) setProjectId(recent.projectId!);
-      if (categories.some(c=>c.id===recent.categoryId)) setCategoryId(recent.categoryId!);
-      if (vendors.some(v=>v.id===recent.vendorId)) setVendorId(recent.vendorId!);
-      if (accounts.some(a=>a.id===recent.accountId)) setAccountId(recent.accountId!);
-    } catch { /* Browsers may block local storage. */ }
-  }, [initialProjectId, projects, categories, vendors, accounts]);
   const stageOptions = projects.find(p=>p.id===projectId)?.stages ?? [];
   const filteredCategories = categories.filter(c=>!categorySearch || `${c.parentName ?? ""} ${c.name}`.toLowerCase().includes(categorySearch.toLowerCase()) || c.id===categoryId);
   const filteredVendors = vendors.filter(v=>!vendorSearch || v.name.toLowerCase().includes(vendorSearch.toLowerCase()) || v.id===vendorId);
@@ -41,7 +42,7 @@ export function ExpenseForm({ projects, vendors, categories, accounts, initialPr
       {payment==="PAID" && <><label className="field">Payment method<select name="paymentMethod" defaultValue="CASH"><option value="CASH">Cash</option><option value="UPI">UPI</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CHEQUE">Cheque</option><option value="OTHER">Other</option></select></label><label className="field">Paid from account<select name="accountId" value={accountId} onChange={e=>setAccountId(e.target.value)} required><option value="">Select account</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label></>}
       {payment==="UNPAID" && <input type="hidden" name="paymentMethod" value="CREDIT"/>}
       <label className="field md:col-span-2">Description (optional)<input name="description" maxLength={500} placeholder="50 bags cement for slab"/></label>
-      <label className="field md:col-span-2">Bill photos or PDFs (optional, up to 3 × 10 MB)<input name="bills" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple/></label>
+      <label className="field md:col-span-2">Bill photos or PDFs (up to 3 × 10 MB)<input name="bills" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple required/></label>
       <details className="md:col-span-2 border-t pt-4"><summary className="font-semibold cursor-pointer text-[#2d6749]">Invoice, tax & more</summary><div className="grid md:grid-cols-2 gap-4 mt-4"><label className="field">Expense date<input name="date" type="date" defaultValue={today} required/></label><label className="field">Stage<select name="projectStageId"><option value="">Unassigned</option>{stageOptions.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label className="field">Tax included (₹)<input name="taxAmount" type="number" min="0" step="0.01" defaultValue="0"/></label><label className="field">Invoice number<input name="invoiceNumber" maxLength={80}/></label><label className="field">Invoice date<input name="invoiceDate" type="date"/></label><label className="field md:col-span-2">Notes<textarea name="notes" maxLength={2000} rows={2}/></label></div></details>
       <div className="md:col-span-2"><button className="btn" type="submit">Save expense</button></div>
     </form>
